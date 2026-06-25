@@ -1,0 +1,253 @@
+{
+  "kitVersion": "1.2.0",
+  "createdAt": "2026-06-25T15:28:12.937Z",
+  "vars": {
+    "projectName": "pinballpin",
+    "packageName": "pinballpin",
+    "blit386Version": "^1.2.0",
+    "kitVersion": "^1.2.0",
+    "pmInstall": "npm install",
+    "pmRunDev": "npm run dev",
+    "pmRunBuild": "npm run build",
+    "pmRunFormat": "npm run format",
+    "pmRunLint": "npm run lint",
+    "entryFile": "/src/game.ts",
+    "gameFile": "src/game.ts"
+  },
+  "files": [
+    {
+      "path": ".cursor/commands/add-crt-effect.md",
+      "class": "kit-owned",
+      "kitVersion": "1.2.0",
+      "sha256": "ba6a777f69bd99cc178773d9ce722f93b944462a6626fafa0e46973e33146b89"
+    },
+    {
+      "path": ".cursor/commands/add-sprite.md",
+      "class": "kit-owned",
+      "kitVersion": "1.2.0",
+      "sha256": "921e97bc1dd63bb7730ea20e1807a342e3d908e4634490b2e07babe0b3e8a28f"
+    },
+    {
+      "path": ".cursor/commands/add-text.md",
+      "class": "kit-owned",
+      "kitVersion": "1.2.0",
+      "sha256": "6edbaf487d196994b577fc73f8fd9291fa8d6b09a678284ada61c81b1a50da16"
+    },
+    {
+      "path": ".cursor/commands/animate-the-palette.md",
+      "class": "kit-owned",
+      "kitVersion": "1.2.0",
+      "sha256": "9efb8f90cc6d5ddfc396fae27b8576205951c19c7e6347b2d820116dcbd2f829"
+    },
+    {
+      "path": ".cursor/commands/draw-shapes.md",
+      "class": "kit-owned",
+      "kitVersion": "1.2.0",
+      "sha256": "6e5181bd33def0baf91b8efe3b6f176afc0283455c9980f7e9da0c3cc7fdba97"
+    },
+    {
+      "path": ".cursor/commands/fix.md",
+      "class": "kit-owned",
+      "kitVersion": "1.2.0",
+      "sha256": "562eab96bc534a06fda195705e56d14c1f6446f4d0448d3f059ca2aa24528ba5"
+    },
+    {
+      "path": ".cursor/commands/migrate.md",
+      "class": "kit-owned",
+      "kitVersion": "1.2.0",
+      "sha256": "2644cb7feb2529eef757b6c644d83f3ecf18f924cff4ff7a832566f0862d2549"
+    },
+    {
+      "path": ".cursor/commands/move-and-time.md",
+      "class": "kit-owned",
+      "kitVersion": "1.2.0",
+      "sha256": "54c64bc937f98a2c0d089011f42491854cc5333273be9018ee1caa45292b4aa9"
+    },
+    {
+      "path": ".cursor/commands/read-gamepad.md",
+      "class": "kit-owned",
+      "kitVersion": "1.2.0",
+      "sha256": "2461579f30372fb6340cd4f761f59ef12e00270004fdf50175ed94fb669ac249"
+    },
+    {
+      "path": ".cursor/commands/read-keyboard.md",
+      "class": "kit-owned",
+      "kitVersion": "1.2.0",
+      "sha256": "8e5c3732ad3fa5363a2b8b83c1c3591d1dfad03bc09a0b7c9c85b6fbb8d258e3"
+    },
+    {
+      "path": ".cursor/commands/read-pointer.md",
+      "class": "kit-owned",
+      "kitVersion": "1.2.0",
+      "sha256": "da43209ea9e3a801ee18df24046c3063bdd2f81f5d245aa887f731bf024284ed"
+    },
+    {
+      "path": ".cursor/commands/run.md",
+      "class": "kit-owned",
+      "kitVersion": "1.2.0",
+      "sha256": "b946fcf86a4878085d902fc73738175b723b1747b17082a4f74c13e662256720"
+    },
+    {
+      "path": ".cursor/commands/save-a-screenshot.md",
+      "class": "kit-owned",
+      "kitVersion": "1.2.0",
+      "sha256": "419faa14501c6d4938337b3993ab4ac224f8ba2c75fe1f3133567bd4d85bcc72"
+    },
+    {
+      "path": ".cursor/commands/scroll-with-camera.md",
+      "class": "kit-owned",
+      "kitVersion": "1.2.0",
+      "sha256": "f8b9f63594528d5f0a0479d8131098e90bb5f911db7c0f71bc6839790fe32460"
+    },
+    {
+      "path": ".cursor/commands/share-the-game.md",
+      "class": "kit-owned",
+      "kitVersion": "1.2.0",
+      "sha256": "e88721269a7f42cb20eea43188ab9e40525aa8d0f47bcef7f1633af3059feb54"
+    },
+    {
+      "path": ".cursor/commands/show-debug-overlay.md",
+      "class": "kit-owned",
+      "kitVersion": "1.2.0",
+      "sha256": "03c8e1ded4bc38300d2b379f6a520ecb3dde596c2171cdbea11ee74a92f478b7"
+    },
+    {
+      "path": ".cursor/commands/structure-a-game.md",
+      "class": "kit-owned",
+      "kitVersion": "1.2.0",
+      "sha256": "eb51f245c22ccc371f5454821ed3ed96b23dda75effb348437e7e2de7537e65b"
+    },
+    {
+      "path": ".cursor/commands/use-palette.md",
+      "class": "kit-owned",
+      "kitVersion": "1.2.0",
+      "sha256": "f801e5f105335cedb7d99efff409da57ff3a4499ca13f4f2fefe73eb1ef4cef2"
+    },
+    {
+      "path": ".cursor/hooks.json",
+      "class": "kit-owned",
+      "kitVersion": "1.2.0",
+      "sha256": "3f92445054e5f6646b8721ddbb50bea6dbeb6374a1426bce9fd3d33e65c6b1fd"
+    },
+    {
+      "path": ".cursor/hooks/shell-safety.sh",
+      "class": "kit-owned",
+      "kitVersion": "1.2.0",
+      "sha256": "856e405753b31556edf78497af768bcfe472fb6fdb861471d5961ce559c929e6"
+    },
+    {
+      "path": ".cursor/rules/blit-api-names.mdc",
+      "class": "kit-owned",
+      "kitVersion": "1.2.0",
+      "sha256": "bcd7736b67dffdc19a78eafaf0e9a7002e11e157f100dabeb87c763a4ee0e363"
+    },
+    {
+      "path": ".cursor/rules/blit-integer-coords.mdc",
+      "class": "kit-owned",
+      "kitVersion": "1.2.0",
+      "sha256": "473b8c48a99f8a2bfe63f49d952aae78e3fabb403606dca22b75bb23e4e00541"
+    },
+    {
+      "path": ".editorconfig",
+      "class": "user-owned",
+      "kitVersion": "1.2.0",
+      "sha256": "23c1bed6d5ba8a8931aad55dd6da727612cc3f0f1a536ddc6785f685fad5806f"
+    },
+    {
+      "path": ".gitignore",
+      "class": "user-owned",
+      "kitVersion": "1.2.0",
+      "sha256": "bfa5f8365a7772ac194672c136ef9187d729bc5008ae858106307be49d390578"
+    },
+    {
+      "path": "AGENTS.md",
+      "class": "shared",
+      "kitVersion": "1.2.0",
+      "sha256": "980d5a3e08879e25267674f8e9c43ae749934a7dee2abc5a0ac73517f48bfee6"
+    },
+    {
+      "path": "biome.json",
+      "class": "user-owned",
+      "kitVersion": "1.2.0",
+      "sha256": "cd83d330fb229efb311f31c1c7a1d2c7c8ebb9a5d48691ebed9adf305932016e"
+    },
+    {
+      "path": "docs/basics.md",
+      "class": "kit-owned",
+      "kitVersion": "1.2.0",
+      "sha256": "2dae9085e3e656eeaf24129c24bcdcdcb090d450fab3b5ba44108b57a8a73b78"
+    },
+    {
+      "path": "docs/drawing.md",
+      "class": "kit-owned",
+      "kitVersion": "1.2.0",
+      "sha256": "9ad9199ba130df4d9913efbaa7a2dd104db02bfb58969119992b64f7fc17850b"
+    },
+    {
+      "path": "docs/getting-started.md",
+      "class": "kit-owned",
+      "kitVersion": "1.2.0",
+      "sha256": "2be93db4817110ba96c25a847cf724b8b7a031c95ad95e6db5d1d8b76c1f2ed0"
+    },
+    {
+      "path": "docs/input.md",
+      "class": "kit-owned",
+      "kitVersion": "1.2.0",
+      "sha256": "f6d8d058a61e5ddf6f075617d39bc46cb29cedcf7932be7308e62903f78d752f"
+    },
+    {
+      "path": "docs/palette.md",
+      "class": "kit-owned",
+      "kitVersion": "1.2.0",
+      "sha256": "02132a905db652de3c09b19370df2d39b7e9c17936a193bdc693e87903ab19fc"
+    },
+    {
+      "path": "docs/when-something-breaks.md",
+      "class": "kit-owned",
+      "kitVersion": "1.2.0",
+      "sha256": "f409738ff208dfe1c8abe827db4573415bdfcfc516df2d7c3291dfc2734e7a8e"
+    },
+    {
+      "path": "index.html",
+      "class": "user-owned",
+      "kitVersion": "1.2.0",
+      "sha256": "f8dea4fe615cb208ab27b11eeb07d1ff6087535ac44f4b6e2ad629454b20a614"
+    },
+    {
+      "path": "package.json",
+      "class": "user-owned",
+      "kitVersion": "1.2.0",
+      "sha256": "f8df1bd1c9609375a0c03a09a53e5014cdc559f4ed62d8777cd4b12e50a65d04"
+    },
+    {
+      "path": "public/.gitkeep",
+      "class": "user-owned",
+      "kitVersion": "1.2.0",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "README.md",
+      "class": "user-owned",
+      "kitVersion": "1.2.0",
+      "sha256": "6765ee22a7c00c5db6cb744859bf03929b2efe10b3e8f1b505cedf4664368269"
+    },
+    {
+      "path": "src/game.ts",
+      "class": "user-owned",
+      "kitVersion": "1.2.0",
+      "sha256": "f77b34cf269d2494c1fbc8bbb33de17e25138fae81e08ea1c1a4dfa92a1ccd58"
+    },
+    {
+      "path": "tsconfig.json",
+      "class": "user-owned",
+      "kitVersion": "1.2.0",
+      "sha256": "18c8f1e3dda7428ceb3547964eddb36f6760966ad12fa19233becc30b30dc2d8"
+    },
+    {
+      "path": "vite.config.js",
+      "class": "user-owned",
+      "kitVersion": "1.2.0",
+      "sha256": "0ef210987c2e768238b67e65cca37b44d63570a88a20ee3230a6a322151db2e6"
+    }
+  ]
+}
