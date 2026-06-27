@@ -31,6 +31,118 @@ const COLOR_PARTICLE_PINK = 13;
 const COLOR_PARTICLE_ORANGE = 14;
 const COLOR_PLUNGER = 15;
 
+// Color themes. The start-screen easter egg (press T) cycles through these, repainting the
+// entire 16-slot palette and swapping the title's "<NAME> EDITION" subtitle. Each theme lists
+// its 15 colors in palette-slot order (slot 1..15 = COLOR_BACKGROUND..COLOR_PLUNGER); slot 0
+// is always transparent and never set. NEON (index 0) is the stock look.
+interface Theme {
+    name: string;
+    colors: [number, number, number][];
+}
+
+const THEMES: Theme[] = [
+    {
+        name: 'NEON',
+        colors: [
+            [11, 10, 22],     // BACKGROUND  - deep dark violet
+            [0, 230, 255],    // WALL        - bright neon cyan
+            [255, 0, 127],    // FLIPPER     - electric pink
+            [245, 250, 255],  // BALL        - glowing cool white
+            [255, 0, 180],    // BUMPER      - hot magenta
+            [255, 255, 255],  // BUMPER_LIT  - strobe white
+            [0, 255, 120],    // TARGET      - bright green
+            [200, 255, 220],  // TARGET_LIT  - pale bright green
+            [0, 160, 255],    // SLINGSHOT   - deep sky blue
+            [245, 245, 250],  // TEXT        - crystal white
+            [110, 110, 140],  // TEXT_DIM    - muted purple-gray
+            [0, 255, 240],    // PARTICLE_CYAN
+            [255, 0, 200],    // PARTICLE_PINK
+            [255, 128, 0],    // PARTICLE_ORANGE
+            [160, 160, 180]   // PLUNGER     - metallic gray
+        ]
+    },
+    {
+        name: 'PUMPKIN',
+        colors: [
+            [25, 12, 5],      // BACKGROUND  - charred brown
+            [255, 140, 0],    // WALL        - bright pumpkin orange
+            [255, 70, 0],     // FLIPPER     - deep orange-red
+            [255, 240, 200],  // BALL        - candle cream
+            [255, 120, 20],   // BUMPER      - pumpkin
+            [255, 235, 130],  // BUMPER_LIT  - glowing yellow
+            [150, 200, 40],   // TARGET      - vine green
+            [215, 240, 150],  // TARGET_LIT  - pale lime
+            [200, 90, 10],    // SLINGSHOT   - burnt amber
+            [255, 235, 200],  // TEXT        - cream
+            [140, 85, 40],    // TEXT_DIM    - dim brown
+            [255, 175, 40],   // PARTICLE_CYAN  -> amber sparks
+            [255, 210, 80],   // PARTICLE_PINK  -> gold sparks
+            [255, 100, 0],    // PARTICLE_ORANGE
+            [120, 80, 50]     // PLUNGER     - dark wood
+        ]
+    },
+    {
+        name: 'NOIR',
+        colors: [
+            [10, 10, 12],     // BACKGROUND  - near black
+            [230, 230, 235],  // WALL        - white
+            [180, 180, 185],  // FLIPPER     - light gray
+            [255, 255, 255],  // BALL        - pure white
+            [160, 160, 165],  // BUMPER      - mid gray
+            [255, 255, 255],  // BUMPER_LIT  - white
+            [200, 200, 205],  // TARGET      - light gray
+            [240, 240, 245],  // TARGET_LIT  - bright gray
+            [135, 135, 140],  // SLINGSHOT   - gray
+            [245, 245, 250],  // TEXT        - white
+            [100, 100, 105],  // TEXT_DIM    - dim gray
+            [220, 220, 225],  // PARTICLE_CYAN  -> light gray
+            [180, 180, 185],  // PARTICLE_PINK  -> gray
+            [140, 140, 145],  // PARTICLE_ORANGE -> dark gray
+            [110, 110, 115]   // PLUNGER     - gray
+        ]
+    },
+    {
+        name: 'RAINBOW',
+        colors: [
+            [15, 8, 30],      // BACKGROUND  - deep indigo
+            [255, 40, 40],    // WALL        - red
+            [255, 0, 200],    // FLIPPER     - magenta
+            [255, 255, 255],  // BALL        - white
+            [255, 220, 0],    // BUMPER      - yellow
+            [255, 255, 255],  // BUMPER_LIT  - white
+            [0, 255, 80],     // TARGET      - green
+            [180, 255, 200],  // TARGET_LIT  - pale green
+            [40, 120, 255],   // SLINGSHOT   - blue
+            [255, 255, 255],  // TEXT        - white
+            [150, 120, 200],  // TEXT_DIM    - soft purple
+            [0, 230, 255],    // PARTICLE_CYAN
+            [255, 0, 180],    // PARTICLE_PINK
+            [255, 150, 0],    // PARTICLE_ORANGE
+            [200, 150, 255]   // PLUNGER     - lavender
+        ]
+    },
+    {
+        name: 'TERMINAL',
+        colors: [
+            [0, 12, 4],       // BACKGROUND  - black-green
+            [0, 255, 80],     // WALL        - bright green
+            [0, 200, 60],     // FLIPPER     - green
+            [180, 255, 180],  // BALL        - pale green
+            [0, 220, 70],     // BUMPER      - green
+            [170, 255, 170],  // BUMPER_LIT  - bright pale green
+            [0, 255, 100],    // TARGET      - green
+            [200, 255, 200],  // TARGET_LIT  - pale green
+            [0, 150, 50],     // SLINGSHOT   - dark green
+            [120, 255, 120],  // TEXT        - phosphor green
+            [0, 100, 40],     // TEXT_DIM    - dim green
+            [0, 255, 120],    // PARTICLE_CYAN
+            [70, 255, 70],    // PARTICLE_PINK  -> green
+            [0, 200, 80],     // PARTICLE_ORANGE -> green
+            [0, 120, 40]      // PLUNGER     - dark green
+        ]
+    }
+];
+
 // Difficulty levels. Hardcore is the stock table (today's default). Easier modes get
 // longer flippers and earn a "save platform" shield above the drain every 500 points.
 type Difficulty = 'baby' | 'normal' | 'hardcore';
@@ -218,6 +330,8 @@ class Game {
 
     // Game state
     gameState: 'start' | 'playing' | 'gameover' = 'start';
+    // Active color theme (index into THEMES). Cycled by the start-screen (T) easter egg.
+    themeIndex = 0;
     score = 0;
     // Each difficulty keeps its own high score (persisted under its own key).
     highScores: Record<Difficulty, number> = { baby: 0, normal: 0, hardcore: 0 };
@@ -281,24 +395,8 @@ class Game {
     async init(): Promise<boolean> {
         this.screen = BT.displaySize;
 
-        // Custom Cyberpunk Neon Palette
-        const palette = BT.paletteCreate(16);
-        palette.set(COLOR_BACKGROUND, new Color32(11, 10, 22));      // Deep dark violet
-        palette.set(COLOR_WALL, new Color32(0, 230, 255));            // Bright neon cyan
-        palette.set(COLOR_FLIPPER, new Color32(255, 0, 127));         // Electric pink
-        palette.set(COLOR_BALL, new Color32(245, 250, 255));          // Glowing cool white
-        palette.set(COLOR_BUMPER, new Color32(255, 0, 180));          // Hot magenta
-        palette.set(COLOR_BUMPER_LIT, new Color32(255, 255, 255));      // Strobe white
-        palette.set(COLOR_TARGET, new Color32(0, 255, 120));          // Bright green
-        palette.set(COLOR_TARGET_LIT, new Color32(200, 255, 220));      // Pale bright green
-        palette.set(COLOR_SLINGSHOT, new Color32(0, 160, 255));        // Deep sky blue
-        palette.set(COLOR_TEXT, new Color32(245, 245, 250));          // Crystal white
-        palette.set(COLOR_TEXT_DIM, new Color32(110, 110, 140));      // Muted purple-gray
-        palette.set(COLOR_PARTICLE_CYAN, new Color32(0, 255, 240));    // Cyan sparks
-        palette.set(COLOR_PARTICLE_PINK, new Color32(255, 0, 200));    // Pink sparks
-        palette.set(COLOR_PARTICLE_ORANGE, new Color32(255, 128, 0));  // Orange sparks
-        palette.set(COLOR_PLUNGER, new Color32(160, 160, 180));        // Metallic gray
-        BT.paletteSet(palette);
+        // Paint the active color theme into the palette (defaults to NEON).
+        this.applyTheme(this.themeIndex);
 
         // Load per-difficulty high scores from localStorage (safely)
         for (const def of DIFFICULTIES) {
@@ -453,7 +551,26 @@ class Game {
         this.resetTable();
     }
 
+    // Rebuild the 16-color palette from a theme and push it to the engine. Slot 0 stays
+    // transparent; slots 1..15 come from the theme's color list in order.
+    applyTheme(index: number): void {
+        const theme = THEMES[index];
+        const palette = BT.paletteCreate(16);
+        for (let i = 0; i < theme.colors.length; i++) {
+            const [r, g, b] = theme.colors[i];
+            palette.set(i + 1, new Color32(r, g, b));
+        }
+        BT.paletteSet(palette);
+    }
+
     updateStartScreen(): void {
+        // Easter egg: (T) cycles the color theme (NEON -> PUMPKIN -> NOIR -> RAINBOW ->
+        // TERMINAL -> back to NEON), repainting the whole palette live.
+        if (BT.isKeyPressed('KeyT')) {
+            this.themeIndex = (this.themeIndex + 1) % THEMES.length;
+            this.applyTheme(this.themeIndex);
+        }
+
         // Left/right (arrows or A/D) move the cursor between difficulty columns.
         if (BT.isPressed(BT.BTN_LEFT, 0) || BT.isKeyPressed('ArrowLeft') || BT.isKeyPressed('KeyA')) {
             this.selectedDifficultyIndex = Math.max(0, this.selectedDifficultyIndex - 1);
@@ -1292,7 +1409,7 @@ class Game {
         const titleSize = BT.systemPrintMeasure(title);
         BT.systemPrint(new Vector2i(Math.floor((this.screen.x - titleSize.x) / 2), 22), COLOR_WALL, title);
 
-        const sub = "NEON EDITION";
+        const sub = `${THEMES[this.themeIndex].name} EDITION`;
         const subSize = BT.systemPrintMeasure(sub);
         BT.systemPrint(new Vector2i(Math.floor((this.screen.x - subSize.x) / 2), 38), COLOR_FLIPPER, sub);
 
@@ -1356,6 +1473,11 @@ class Game {
         // Controls
         BT.systemPrint(new Vector2i(60, 200), COLOR_TEXT_DIM, "LEFT/A/Z & RIGHT/D/X - Flippers");
         BT.systemPrint(new Vector2i(60, 212), COLOR_TEXT_DIM, "DOWN / SPACE - Plunger (Hold)");
+
+        // Easter-egg hint for the theme switcher.
+        const themeHint = "(T) CHANGE THEME";
+        const themeHintSize = BT.systemPrintMeasure(themeHint);
+        BT.systemPrint(new Vector2i(Math.floor((this.screen.x - themeHintSize.x) / 2), 226), COLOR_TARGET_LIT, themeHint);
     }
 
     renderGameOverScreen(): void {
