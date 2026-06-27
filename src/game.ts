@@ -31,6 +31,32 @@ const COLOR_PARTICLE_PINK = 13;
 const COLOR_PARTICLE_ORANGE = 14;
 const COLOR_PLUNGER = 15;
 
+// Difficulty levels. Hardcore is the stock table (today's default). Easier modes get
+// longer flippers and earn a "save platform" shield above the drain every 500 points.
+type Difficulty = 'baby' | 'normal' | 'hardcore';
+
+interface DifficultyDef {
+    key: Difficulty;
+    name: string;
+    iconRadius: number;   // ball-icon size on the select screen (bigger ball = easier)
+    flipperLength: number; // physical flipper reach (longer = easier to save the ball)
+    maxShields: number;    // max save platforms active at once (0 = none); one earned per 500 pts
+    desc: string;          // one-line blurb shown under the selection
+}
+
+const DIFFICULTIES: DifficultyDef[] = [
+    { key: 'baby', name: 'BABY', iconRadius: 9, flipperLength: 54, maxShields: 3, desc: 'SUPER LONG FLIPPERS + SHIELDS' },
+    { key: 'normal', name: 'NORMAL', iconRadius: 6, flipperLength: 42, maxShields: 1, desc: 'BIGGER FLIPPERS + SHIELDS' },
+    { key: 'hardcore', name: 'HARDCORE', iconRadius: 4, flipperLength: 34, maxShields: 0, desc: 'STOCK FLIPPERS - NO MERCY' }
+];
+
+// Score needed to earn each successive shield, indexed by total-shields-earned-this-game.
+// 1st at 500, 2nd at 2000, then the 3rd and every shield after it cost another 10000 each
+// (3rd at 10000, 4th at 20000, 5th at 30000, ...). The escalating cost past the 2nd keeps a
+// destroyed shield from refilling for free once the score is already high.
+const SHIELD_THRESHOLDS = [500, 2000];
+const SHIELD_THRESHOLD_STEP = 10000;
+
 // Basic 2D float Vector for physics simulation
 class Vec2 {
     constructor(public x: number = 0, public y: number = 0) {}
@@ -165,15 +191,36 @@ interface Wall {
     isSlingshot?: boolean;
 }
 
+// Save platform: a one-shot horizontal shield that hangs above the drain in the easier
+// modes. It catches a ball dropping straight down, kicks it back up with an explosion, and
+// destroys itself on contact.
+class SavePlatform {
+    spawnFlash = 10;
+    constructor(
+        public pos: Vec2, // center point
+        public width: number
+    ) {}
+}
+
 class Game {
     screen: Vector2i = new Vector2i(320, 240);
 
     // Game state
     gameState: 'start' | 'playing' | 'gameover' = 'start';
     score = 0;
-    highScore = 0;
+    // Each difficulty keeps its own high score (persisted under its own key).
+    highScores: Record<Difficulty, number> = { baby: 0, normal: 0, hardcore: 0 };
     lives = 3;
     extraLifeAwarded = false;
+
+    // Difficulty. The start screen cursor defaults to Hardcore (index 2 = today's level).
+    difficulty: Difficulty = 'hardcore';
+    selectedDifficultyIndex = 2;
+
+    // Save platforms (easier modes only): list of active shields + how many shields have
+    // been earned so far this game (indexes into SHIELD_THRESHOLDS for the next one).
+    savePlatforms: SavePlatform[] = [];
+    shieldsEarned = 0;
 
     // Ball state
     ballPos: Vec2 = new Vec2(260, 220);
@@ -236,14 +283,16 @@ class Game {
         palette.set(COLOR_PLUNGER, new Color32(160, 160, 180));        // Metallic gray
         BT.paletteSet(palette);
 
-        // Load High Score from localStorage (safely)
-        try {
-            const saved = localStorage.getItem('pinball_high_score');
-            if (saved) {
-                this.highScore = parseInt(saved, 10) || 0;
+        // Load per-difficulty high scores from localStorage (safely)
+        for (const def of DIFFICULTIES) {
+            try {
+                const saved = localStorage.getItem(`pinball_high_score_${def.key}`);
+                if (saved) {
+                    this.highScores[def.key] = parseInt(saved, 10) || 0;
+                }
+            } catch (_) {
+                this.highScores[def.key] = 0;
             }
-        } catch (_) {
-            this.highScore = 0;
         }
 
         this.resetTable();
@@ -251,12 +300,24 @@ class Game {
         return true;
     }
 
+    get difficultyDef(): DifficultyDef {
+        return DIFFICULTIES.find((d) => d.key === this.difficulty) ?? DIFFICULTIES[2];
+    }
+
+    // High score for the difficulty currently being played.
+    get highScore(): number {
+        return this.highScores[this.difficulty];
+    }
+
     resetTable(): void {
+        // Flipper reach scales with difficulty (longer = easier to keep the ball alive).
+        const flipperLength = this.difficultyDef.flipperLength;
+
         // Construct Flippers
         // Left Flipper: pivot (95, 215), min angle 20 deg down (0.35 rad), max angle 25 deg up (-0.44 rad)
         this.leftFlipper = new Flipper(
             new Vec2(95, 215),
-            34,
+            flipperLength,
             20 * Math.PI / 180,
             -25 * Math.PI / 180,
             0.18,
@@ -267,7 +328,7 @@ class Game {
         // Right Flipper: pivot (205, 215), min angle 160 deg down (2.79 rad), max angle 205 deg up (3.58 rad)
         this.rightFlipper = new Flipper(
             new Vec2(205, 215),
-            34,
+            flipperLength,
             160 * Math.PI / 180,
             205 * Math.PI / 180,
             0.18,
@@ -342,6 +403,62 @@ class Game {
         this.plungerLocked = true; // Lock plunger until key is released
     }
 
+    // Horizontal centers of the three difficulty columns on the select screen.
+    static SELECT_CENTERS = [80, 160, 240];
+
+    // Begin a run with the currently selected difficulty (used by both start and game over).
+    startGame(): void {
+        this.difficulty = DIFFICULTIES[this.selectedDifficultyIndex].key;
+        this.gameState = 'playing';
+        this.score = 0;
+        this.lives = 3;
+        this.extraLifeAwarded = false;
+        this.lanesLit = [false, false, false];
+        this.savePlatforms = [];
+        this.shieldsEarned = 0;
+        this.resetTable();
+    }
+
+    updateStartScreen(): void {
+        // Left/right (arrows or A/D) move the cursor between difficulty columns.
+        if (BT.isPressed(BT.BTN_LEFT, 0) || BT.isKeyPressed('ArrowLeft') || BT.isKeyPressed('KeyA')) {
+            this.selectedDifficultyIndex = Math.max(0, this.selectedDifficultyIndex - 1);
+        }
+        if (BT.isPressed(BT.BTN_RIGHT, 0) || BT.isKeyPressed('ArrowRight') || BT.isKeyPressed('KeyD')) {
+            this.selectedDifficultyIndex = Math.min(DIFFICULTIES.length - 1, this.selectedDifficultyIndex + 1);
+        }
+
+        // Space / Enter confirms and launches.
+        if (BT.isPressed(BT.BTN_A, 0) || BT.isKeyPressed('Enter')) {
+            this.startGame();
+            return;
+        }
+
+        // Touch: tapping a column selects it; tapping the already-selected column (or the
+        // lower prompt area) starts the game.
+        if (BT.isPointerActive(0) && BT.isPressed(BT.BTN_POINTER_A, 0)) {
+            const p = BT.pointerPos(0);
+            if (p.y < 140) {
+                let best = 0;
+                let bestDist = Infinity;
+                for (let i = 0; i < Game.SELECT_CENTERS.length; i++) {
+                    const d = Math.abs(p.x - Game.SELECT_CENTERS[i]);
+                    if (d < bestDist) {
+                        bestDist = d;
+                        best = i;
+                    }
+                }
+                if (best === this.selectedDifficultyIndex) {
+                    this.startGame();
+                } else {
+                    this.selectedDifficultyIndex = best;
+                }
+            } else {
+                this.startGame();
+            }
+        }
+    }
+
     triggerRollover(index: number): void {
         if (!this.lanesLit[index]) {
             this.lanesLit[index] = true;
@@ -398,6 +515,25 @@ class Game {
             const life = 15 + Math.floor(Math.random() * 20);
             this.particles.push(new Particle(new Vec2(pos.x, pos.y), vel, color, life, life));
         }
+    }
+
+    // Score required to earn the (index+1)-th shield. The first few come from the fixed
+    // table; every shield past it costs another SHIELD_THRESHOLD_STEP than the previous.
+    shieldThresholdFor(index: number): number {
+        if (index < SHIELD_THRESHOLDS.length) {
+            return SHIELD_THRESHOLDS[index];
+        }
+        return (index - SHIELD_THRESHOLDS.length + 1) * SHIELD_THRESHOLD_STEP;
+    }
+
+    // Spawn a save platform centered over the drain. Each extra shield stacks slightly higher.
+    spawnSavePlatform(): void {
+        const layer = this.savePlatforms.length; // 0..3
+        const y = 202 - layer * 9;
+        const pos = new Vec2(150, y);
+        this.savePlatforms.push(new SavePlatform(pos, 36));
+        this.spawnSparks(pos, COLOR_PARTICLE_CYAN, 8);
+        this.popups.push(new PopUpText(new Vec2(126, y - 12), "SHIELD UP", COLOR_TARGET));
     }
 
     // Ball center Y resting on top of the uncharged spring (inside the tube, above the floor).
@@ -471,6 +607,9 @@ class Game {
         for (const target of this.targets) {
             target.update();
         }
+        for (const plat of this.savePlatforms) {
+            if (plat.spawnFlash > 0) plat.spawnFlash--;
+        }
 
         // 3. Update Pop-ups
         const activePopups: PopUpText[] = [];
@@ -498,26 +637,18 @@ class Game {
 
         // State Machine
         if (this.gameState === 'start') {
-            // Wait for input to start
-            if (BT.isPressed(BT.BTN_A, 0) || (BT.isPointerActive(0) && BT.isPressed(BT.BTN_POINTER_A, 0))) {
-                this.gameState = 'playing';
-                this.score = 0;
-                this.lives = 3;
-                this.extraLifeAwarded = false;
-                this.lanesLit = [false, false, false];
-                this.resetTable();
-            }
+            this.updateStartScreen();
             return;
         }
 
         if (this.gameState === 'gameover') {
+            // Esc / Q returns to the difficulty select screen.
+            if (BT.isKeyPressed('Escape') || BT.isKeyPressed('KeyQ')) {
+                this.gameState = 'start';
+                return;
+            }
             if (BT.isPressed(BT.BTN_A, 0) || (BT.isPointerActive(0) && BT.isPressed(BT.BTN_POINTER_A, 0))) {
-                this.gameState = 'playing';
-                this.score = 0;
-                this.lives = 3;
-                this.extraLifeAwarded = false;
-                this.lanesLit = [false, false, false];
-                this.resetTable();
+                this.startGame();
             }
             return;
         }
@@ -601,6 +732,16 @@ class Game {
             this.shakeTimer = 20;
         }
 
+        // Earn save platforms when the stack has a free slot and the score has reached the
+        // threshold for the next shield. Spawning is gated by free slots (not consumed when
+        // the stack is full), so a destroyed shield frees a slot and the next one can spawn
+        // once its score threshold is met. The 1st costs 500, 2nd 2000, the rest 10000 each.
+        const cap = this.difficultyDef.maxShields;
+        while (this.savePlatforms.length < cap && this.score >= this.shieldThresholdFor(this.shieldsEarned)) {
+            this.spawnSavePlatform();
+            this.shieldsEarned++;
+        }
+
         // Physics Sub-stepping (4x per frame for precision and collision safety)
         const subSteps = 4;
         const dt = 1.0 / subSteps;
@@ -652,6 +793,7 @@ class Game {
                 this.resolveFlipperCollisions();
                 this.resolveBumperCollisions();
                 this.resolveTargetCollisions();
+                this.resolveSavePlatformCollisions();
 
                 // If the ball falls back down the lane, catch it on top of the spring again
                 if (this.ballPos.x > 250 && this.ballVel.y >= 0 && this.ballPos.y >= this.ballRestY - 1.5) {
@@ -686,11 +828,11 @@ class Game {
 
             if (this.lives <= 0) {
                 this.gameState = 'gameover';
-                // Save High Score
-                if (this.score > this.highScore) {
-                    this.highScore = this.score;
+                // Save High Score for the current difficulty
+                if (this.score > this.highScores[this.difficulty]) {
+                    this.highScores[this.difficulty] = this.score;
                     try {
-                        localStorage.setItem('pinball_high_score', this.highScore.toString());
+                        localStorage.setItem(`pinball_high_score_${this.difficulty}`, this.score.toString());
                     } catch (_) {}
                 }
             } else {
@@ -899,6 +1041,32 @@ class Game {
         }
     }
 
+    resolveSavePlatformCollisions(): void {
+        if (this.savePlatforms.length === 0) return;
+
+        const remaining: SavePlatform[] = [];
+        for (const plat of this.savePlatforms) {
+            const halfW = plat.width / 2;
+            const collideY = plat.pos.y - this.ballRadius;
+            // Swept top-surface hit: ball was above the shield and crossed it moving downward.
+            const crossing = this.prevBallPos.y < collideY && this.ballPos.y >= collideY;
+            const withinX = Math.abs(this.ballPos.x - plat.pos.x) <= halfW + this.ballRadius;
+
+            if (this.ballVel.y > 0 && crossing && withinX) {
+                // Kick the ball back up and detonate the shield (one-shot, self-destructs).
+                this.ballPos.y = collideY;
+                this.ballVel.y = -Math.max(4.5, Math.abs(this.ballVel.y) * 0.9);
+                this.spawnSparks(plat.pos, COLOR_PARTICLE_ORANGE, 18);
+                this.spawnSparks(plat.pos, COLOR_PARTICLE_CYAN, 12);
+                this.shakeTimer = 12;
+                this.popups.push(new PopUpText(new Vec2(plat.pos.x - 10, plat.pos.y - 10), "SAVE!", COLOR_TARGET));
+                continue; // drop this platform
+            }
+            remaining.push(plat);
+        }
+        this.savePlatforms = remaining;
+    }
+
     // --- DRAWING WRAPPERS WITH SCREENSHAKE AND SAFE TYPES ---
 
     toI(v: Vec2): Vector2i {
@@ -1010,6 +1178,9 @@ class Game {
         this.renderFlipper(this.leftFlipper);
         this.renderFlipper(this.rightFlipper);
 
+        // Draw Save Platforms (shields)
+        this.renderSavePlatforms();
+
         // Draw Particles
         for (const p of this.particles) {
             this.drawPixel(p.pos, p.color);
@@ -1028,33 +1199,92 @@ class Game {
         this.drawPixel(this.ballPos.add(highlightOffset), COLOR_BUMPER_LIT);
     }
 
+    renderSavePlatforms(): void {
+        for (const plat of this.savePlatforms) {
+            const halfW = plat.width / 2;
+            // Fresh shields flash white, then settle to a pulsing green safety bar.
+            const pulse = BT.ticks % 30 < 15;
+            const color = plat.spawnFlash > 0 ? COLOR_BUMPER_LIT : (pulse ? COLOR_TARGET_LIT : COLOR_TARGET);
+            const left = new Vec2(plat.pos.x - halfW, plat.pos.y);
+            const right = new Vec2(plat.pos.x + halfW, plat.pos.y);
+            this.drawLine(left, right, color);
+            this.drawLine(new Vec2(left.x, plat.pos.y + 1), new Vec2(right.x, plat.pos.y + 1), color);
+            // Glowing end caps
+            this.drawCircleFill(left, 2, color);
+            this.drawCircleFill(right, 2, color);
+        }
+    }
+
     renderStartScreen(): void {
-        // Cyberpunk retro style title screen
+        // Title
         const title = "P I N B A L L";
         const titleSize = BT.systemPrintMeasure(title);
-        const tx = Math.floor((this.screen.x - titleSize.x) / 2);
-        BT.systemPrint(new Vector2i(tx, 60), COLOR_WALL, title);
-        
+        BT.systemPrint(new Vector2i(Math.floor((this.screen.x - titleSize.x) / 2), 22), COLOR_WALL, title);
+
         const sub = "NEON EDITION";
         const subSize = BT.systemPrintMeasure(sub);
-        const sx = Math.floor((this.screen.x - subSize.x) / 2);
-        BT.systemPrint(new Vector2i(sx, 76), COLOR_FLIPPER, sub);
+        BT.systemPrint(new Vector2i(Math.floor((this.screen.x - subSize.x) / 2), 38), COLOR_FLIPPER, sub);
 
-        // Decorative borders
-        BT.drawLine(new Vector2i(50, 95), new Vector2i(270, 95), COLOR_SLINGSHOT);
-        BT.drawLine(new Vector2i(50, 155), new Vector2i(270, 155), COLOR_SLINGSHOT);
+        BT.drawLine(new Vector2i(40, 54), new Vector2i(280, 54), COLOR_SLINGSHOT);
 
-        const prompt = "TAP SCREEN OR PRESS SPACE";
+        const heading = "SELECT DIFFICULTY";
+        const headingSize = BT.systemPrintMeasure(heading);
+        BT.systemPrint(new Vector2i(Math.floor((this.screen.x - headingSize.x) / 2), 62), COLOR_TEXT, heading);
+
+        // Three ball-based difficulty options (bigger ball = easier).
+        const ballY = 100;
+        for (let i = 0; i < DIFFICULTIES.length; i++) {
+            const def = DIFFICULTIES[i];
+            const cx = Game.SELECT_CENTERS[i];
+            const isSel = i === this.selectedDifficultyIndex;
+
+            // Highlight box around the active option.
+            if (isSel) {
+                BT.drawRect(new Rect2i(cx - 34, ballY - 26, 68, 58), COLOR_WALL);
+            }
+
+            // Ball icon (the selected one pulses).
+            const grow = isSel && BT.ticks % 30 < 15 ? 1 : 0;
+            const center = new Vec2(cx, ballY);
+            this.drawCircleFill(center, def.iconRadius + grow, COLOR_BALL);
+            BT.drawPixel(new Vector2i(cx - 1, ballY - 1), COLOR_BUMPER_LIT);
+
+            // Name under the ball.
+            const nameSize = BT.systemPrintMeasure(def.name);
+            const nameColor = isSel ? COLOR_TEXT : COLOR_TEXT_DIM;
+            BT.systemPrint(new Vector2i(cx - Math.floor(nameSize.x / 2), ballY + 18), nameColor, def.name);
+
+            // Per-level high score under the name.
+            const hi = `HI ${this.highScores[def.key]}`;
+            const hiSize = BT.systemPrintMeasure(hi);
+            BT.systemPrint(new Vector2i(cx - Math.floor(hiSize.x / 2), ballY + 30), isSel ? COLOR_FLIPPER : COLOR_TEXT_DIM, hi);
+
+            // "TODAY" tag over Hardcore (today's default level).
+            if (def.key === 'hardcore') {
+                const tag = "TODAY";
+                const tagSize = BT.systemPrintMeasure(tag);
+                BT.systemPrint(new Vector2i(cx - Math.floor(tagSize.x / 2), ballY - 24), COLOR_BUMPER, tag);
+            }
+        }
+
+        // One-line blurb for the highlighted difficulty.
+        const desc = DIFFICULTIES[this.selectedDifficultyIndex].desc;
+        const descSize = BT.systemPrintMeasure(desc);
+        BT.systemPrint(new Vector2i(Math.floor((this.screen.x - descSize.x) / 2), 146), COLOR_TARGET, desc);
+
+        // Navigation hint + flashing start prompt.
+        const nav = "LEFT / RIGHT TO CHOOSE";
+        const navSize = BT.systemPrintMeasure(nav);
+        BT.systemPrint(new Vector2i(Math.floor((this.screen.x - navSize.x) / 2), 164), COLOR_TEXT_DIM, nav);
+
+        const prompt = "SPACE OR TAP TO START";
         const promptSize = BT.systemPrintMeasure(prompt);
-        const px = Math.floor((this.screen.x - promptSize.x) / 2);
-        // Flashing prompt text
-        const promptColor = (BT.ticks % 40 < 20) ? COLOR_TEXT : COLOR_TEXT_DIM;
-        BT.systemPrint(new Vector2i(px, 120), promptColor, prompt);
+        const promptColor = BT.ticks % 40 < 20 ? COLOR_TEXT : COLOR_TEXT_DIM;
+        BT.systemPrint(new Vector2i(Math.floor((this.screen.x - promptSize.x) / 2), 178), promptColor, prompt);
 
-        // Instructions
-        BT.systemPrint(new Vector2i(60, 175), COLOR_TEXT_DIM, "LEFT / A / Z  - Left Flipper");
-        BT.systemPrint(new Vector2i(60, 187), COLOR_TEXT_DIM, "RIGHT / D / X - Right Flipper");
-        BT.systemPrint(new Vector2i(60, 199), COLOR_TEXT_DIM, "DOWN / SPACE  - Plunger (Hold)");
+        // Controls
+        BT.systemPrint(new Vector2i(60, 200), COLOR_TEXT_DIM, "LEFT/A/Z & RIGHT/D/X - Flippers");
+        BT.systemPrint(new Vector2i(60, 212), COLOR_TEXT_DIM, "DOWN / SPACE - Plunger (Hold)");
     }
 
     renderGameOverScreen(): void {
@@ -1062,6 +1292,11 @@ class Game {
         const titleSize = BT.systemPrintMeasure(title);
         const tx = Math.floor((this.screen.x - titleSize.x) / 2);
         BT.systemPrint(new Vector2i(tx, 70), COLOR_FLIPPER, title);
+
+        const levelText = `LEVEL: ${this.difficultyDef.name}`;
+        const levelSize = BT.systemPrintMeasure(levelText);
+        const lx = Math.floor((this.screen.x - levelSize.x) / 2);
+        BT.systemPrint(new Vector2i(lx, 84), COLOR_TARGET, levelText);
 
         const scoreText = `Final Score: ${this.score}`;
         const scoreSize = BT.systemPrintMeasure(scoreText);
@@ -1078,29 +1313,49 @@ class Game {
         const px = Math.floor((this.screen.x - promptSize.x) / 2);
         const promptColor = (BT.ticks % 40 < 20) ? COLOR_TEXT : COLOR_TEXT_DIM;
         BT.systemPrint(new Vector2i(px, 145), promptColor, prompt);
+
+        const back = "ESC / Q - CHANGE LEVEL";
+        const backSize = BT.systemPrintMeasure(back);
+        const bx = Math.floor((this.screen.x - backSize.x) / 2);
+        BT.systemPrint(new Vector2i(bx, 160), COLOR_TEXT_DIM, back);
     }
 
-    renderHUD(): void {
-        // Left Sidebar stats
-        BT.systemPrint(new Vector2i(6, 40), COLOR_TEXT_DIM, "SCORE");
-        BT.systemPrint(new Vector2i(6, 52), COLOR_WALL, this.score.toString());
+    renderTopBar(): void {
+        const y = 0;
 
-        BT.systemPrint(new Vector2i(6, 90), COLOR_TEXT_DIM, "BEST");
-        BT.systemPrint(new Vector2i(6, 102), COLOR_FLIPPER, this.highScore.toString());
+        // SCORE (left-aligned)
+        BT.systemPrint(new Vector2i(4, y), COLOR_TEXT_DIM, "SCORE");
+        const scoreLabelW = BT.systemPrintMeasure("SCORE ").x;
+        BT.systemPrint(new Vector2i(4 + scoreLabelW, y), COLOR_WALL, this.score.toString());
 
-        BT.systemPrint(new Vector2i(6, 140), COLOR_TEXT_DIM, "BALLS");
-        // Draw remaining balls as little circles
+        // BEST (centered)
+        const bestStr = this.highScore.toString();
+        const bestW = BT.systemPrintMeasure(`BEST ${bestStr}`).x;
+        const bestX = Math.floor((this.screen.x - bestW) / 2);
+        BT.systemPrint(new Vector2i(bestX, y), COLOR_TEXT_DIM, "BEST");
+        const bestLabelW = BT.systemPrintMeasure("BEST ").x;
+        BT.systemPrint(new Vector2i(bestX + bestLabelW, y), COLOR_FLIPPER, bestStr);
+
+        // BALLS (right-aligned): label + remaining-ball pips
+        const ballsLabelW = BT.systemPrintMeasure("BALLS ").x;
+        const ballsTotalW = ballsLabelW + 3 * 8;
+        const ballsX = this.screen.x - 4 - ballsTotalW;
+        BT.systemPrint(new Vector2i(ballsX, y), COLOR_TEXT_DIM, "BALLS");
         for (let i = 0; i < 3; i++) {
-            const x = 8 + i * 11;
-            const y = 156;
+            const x = ballsX + ballsLabelW + i * 8;
             if (i < this.lives) {
-                // Lit ball
                 BT.drawRectFill(new Rect2i(x, y, 6, 6), COLOR_BALL);
             } else {
-                // Outlined lost ball
                 BT.drawRect(new Rect2i(x, y, 6, 6), COLOR_TEXT_DIM);
             }
         }
+
+        // Separator under the bar
+        BT.drawLine(new Vector2i(0, 11), new Vector2i(this.screen.x - 1, 11), COLOR_TEXT_DIM);
+    }
+
+    renderHUD(): void {
+        this.renderTopBar();
 
         // Combo indicator
         if (this.comboMultiplier > 1) {
@@ -1110,17 +1365,6 @@ class Game {
             const barWidth = Math.floor((this.comboTimer / 180) * 38);
             BT.drawRectFill(new Rect2i(6, 209, barWidth, 3), COLOR_BUMPER);
         }
-
-        // Right Sidebar instructions
-        BT.systemPrint(new Vector2i(277, 40), COLOR_TEXT_DIM, "KEYS");
-        BT.systemPrint(new Vector2i(277, 55), COLOR_WALL, "<-  A");
-        BT.systemPrint(new Vector2i(277, 65), COLOR_TEXT_DIM, "Left Flip");
-        
-        BT.systemPrint(new Vector2i(277, 85), COLOR_WALL, "->  D");
-        BT.systemPrint(new Vector2i(277, 95), COLOR_TEXT_DIM, "Right Flip");
-
-        BT.systemPrint(new Vector2i(277, 115), COLOR_WALL, "SPACE");
-        BT.systemPrint(new Vector2i(277, 125), COLOR_TEXT_DIM, "Launcher");
 
         // Small indicator when launcher holds charge
         if (this.plungerForce > 0) {
