@@ -57,6 +57,12 @@ const DIFFICULTIES: DifficultyDef[] = [
 const SHIELD_THRESHOLDS = [500, 2000];
 const SHIELD_THRESHOLD_STEP = 10000;
 
+// Baby-mode flipper shrink: the super-long baby flippers lose this many pixels of reach for
+// every BABY_SHRINK_STEP_SCORE points scored, easing the player down toward NORMAL length.
+// Clamped so they never shrink past the NORMAL flipper length.
+const BABY_SHRINK_PER_STEP = 5;
+const BABY_SHRINK_STEP_SCORE = 10000;
+
 // Basic 2D float Vector for physics simulation
 class Vec2 {
     constructor(public x: number = 0, public y: number = 0) {}
@@ -142,9 +148,12 @@ class Target {
 
 // Flipper (rotating line segment)
 class Flipper {
-    prevAngle: number;
     angle: number;
     isRight: boolean;
+    // Angular velocity in radians per FULL frame (independent of sub-step size).
+    // The collision code uses this for the contact velocity and flip kick so the
+    // feel stays the same no matter how finely the rotation is sub-stepped.
+    angVel = 0;
 
     constructor(
         public pivot: Vec2,
@@ -156,25 +165,27 @@ class Flipper {
         isRight: boolean
     ) {
         this.angle = minAngle;
-        this.prevAngle = minAngle;
         this.isRight = isRight;
     }
 
-    update(active: boolean) {
-        this.prevAngle = this.angle;
-        if (active) {
-            if (this.isRight) {
-                this.angle = Math.min(this.maxAngle, this.angle + this.flipSpeed);
-            } else {
-                this.angle = Math.max(this.maxAngle, this.angle - this.flipSpeed);
-            }
-        } else {
-            if (this.isRight) {
-                this.angle = Math.max(this.minAngle, this.angle - this.returnSpeed);
-            } else {
-                this.angle = Math.min(this.minAngle, this.angle + this.returnSpeed);
-            }
+    // Advance the flipper by one physics sub-step. `frac` is the sub-step size as a
+    // fraction of a frame (e.g. 0.25 for 4x sub-stepping). Stepping the rotation in
+    // lockstep with the ball keeps the flipper's per-sub-step tip sweep under the
+    // collision capture radius, which is what prevents the ball from tunnelling
+    // through a fast-moving flipper. minAngle is the idle angle, maxAngle the flipped
+    // angle; the sign of (target - angle) handles both left and right flippers.
+    step(active: boolean, frac: number) {
+        const target = active ? this.maxAngle : this.minAngle;
+        const speed = active ? this.flipSpeed : this.returnSpeed;
+        const dir = Math.sign(target - this.angle);
+        let next = this.angle + dir * speed * frac;
+        // Do not overshoot the target angle.
+        if ((dir > 0 && next > target) || (dir < 0 && next < target)) {
+            next = target;
         }
+        // Convert the per-sub-step delta back to a per-frame angular velocity.
+        this.angVel = frac > 0 ? (next - this.angle) / frac : 0;
+        this.angle = next;
     }
 
     getTip(): Vec2 {
@@ -228,6 +239,12 @@ class Game {
     ballRadius = 3.5;
     inPlungerLane = true;
     prevBallPos: Vec2 = new Vec2(260, 220);
+
+    // Tilt-nudge anti-stuck: track where the ball was anchored and how many frames it has
+    // sat roughly still. A wedged ball (e.g. pinned against a target, draining score forever)
+    // gets auto-nudged loose after ~1 second, mimicking a player bumping the machine.
+    stuckAnchor: Vec2 = new Vec2(260, 220);
+    stuckTimer = 0;
 
     // Plunger / launcher tube geometry (all inside the tube box x:250-270)
     plungerForce = 0;
@@ -401,6 +418,23 @@ class Game {
         this.comboMultiplier = 1;
         this.comboTimer = 0;
         this.plungerLocked = true; // Lock plunger until key is released
+        this.stuckAnchor = new Vec2(this.ballPos.x, this.ballPos.y);
+        this.stuckTimer = 0;
+    }
+
+    // Tilt nudge: free a ball that has been wedged in place by kicking it in a random
+    // upward direction, as if the player bumped the cabinet. Resets the combo so the
+    // endless-scoring exploit a wedge enables is not rewarded.
+    nudgeBall(): void {
+        const angle = -Math.PI / 2 + (Math.random() - 0.5) * (Math.PI * 0.8); // mostly up, +/-72deg
+        const speed = 4.0 + Math.random() * 1.5;
+        this.ballVel = new Vec2(Math.cos(angle), Math.sin(angle)).mul(speed);
+        this.inPlungerLane = false;
+        this.comboMultiplier = 1;
+        this.comboTimer = 0;
+        this.shakeTimer = 14;
+        this.spawnSparks(new Vec2(this.ballPos.x, this.ballPos.y), COLOR_PARTICLE_ORANGE, 10);
+        this.popups.push(new PopUpText(this.ballPos.add(new Vec2(-12, -12)), "NUDGE!", COLOR_TEXT));
     }
 
     // Horizontal centers of the three difficulty columns on the select screen.
@@ -702,9 +736,8 @@ class Game {
             }
         }
 
-        // Update Flippers
-        this.leftFlipper.update(leftActive);
-        this.rightFlipper.update(rightActive);
+        // Flippers are advanced inside the sub-step loop below (not here), so each
+        // collision pass sees an intermediate rotation angle instead of the final one.
 
         // Update Plunger Charging
         if (plungerActive && this.inPlungerLane && this.plungerForce < this.maxPlungerForce) {
@@ -732,6 +765,19 @@ class Game {
             this.shakeTimer = 20;
         }
 
+        // Baby mode: gradually shrink the over-long flippers as the score climbs, easing the
+        // player toward NORMAL reach by BABY_SHRINK_PER_STEP px every BABY_SHRINK_STEP_SCORE points.
+        if (this.difficulty === 'baby') {
+            const babyLength = this.difficultyDef.flipperLength;
+            const normalLength = DIFFICULTIES.find((d) => d.key === 'normal')?.flipperLength ?? babyLength;
+            const steps = Math.floor(this.score / BABY_SHRINK_STEP_SCORE);
+            const targetLength = Math.max(normalLength, babyLength - steps * BABY_SHRINK_PER_STEP);
+            if (this.leftFlipper.length !== targetLength) {
+                this.leftFlipper.length = targetLength;
+                this.rightFlipper.length = targetLength;
+            }
+        }
+
         // Earn save platforms when the stack has a free slot and the score has reached the
         // threshold for the next shield. Spawning is gated by free slots (not consumed when
         // the stack is full), so a destroyed shield frees a slot and the next one can spawn
@@ -749,6 +795,11 @@ class Game {
 
         for (let step = 0; step < subSteps; step++) {
             this.prevBallPos = new Vec2(this.ballPos.x, this.ballPos.y);
+
+            // Advance flipper rotation in lockstep with the ball so a fast flip cannot
+            // sweep past the ball between collision checks (anti-tunnelling).
+            this.leftFlipper.step(leftActive, dt);
+            this.rightFlipper.step(rightActive, dt);
 
             if (!this.inPlungerLane) {
                 // Apply Gravity and Drag
@@ -815,6 +866,24 @@ class Game {
                     this.ballPos.y = this.ballRestY + this.plungerBounce;
                 }
             }
+        }
+
+        // Tilt-nudge anti-stuck check: while the ball is in active play (not resting in the
+        // launcher lane) measure how far it has drifted from its anchor. Any real movement
+        // re-anchors and resets the timer; if it stays within ~5px for ~60 frames (1s) it is
+        // wedged, so nudge it loose. This kills the endless-score exploit from a pinned ball.
+        if (!this.inPlungerLane) {
+            const drift = this.ballPos.sub(this.stuckAnchor).length();
+            if (drift > 5) {
+                this.stuckAnchor = new Vec2(this.ballPos.x, this.ballPos.y);
+                this.stuckTimer = 0;
+            } else if (++this.stuckTimer >= 60) {
+                this.nudgeBall();
+                this.stuckAnchor = new Vec2(this.ballPos.x, this.ballPos.y);
+                this.stuckTimer = 0;
+            }
+        } else {
+            this.stuckTimer = 0;
         }
 
         // Drain Out Hole check
@@ -924,8 +993,10 @@ class Game {
             // Reposition ball
             this.ballPos = C.add(N.mul(collDist));
 
-            // Compute linear velocity of flipper at contact point C
-            const omega = flipper.angle - flipper.prevAngle;
+            // Compute linear velocity of flipper at contact point C.
+            // angVel is rad per full frame, matching the units of ballVel (px/frame),
+            // so the contact velocity and kick are unaffected by the sub-step size.
+            const omega = flipper.angVel;
             const distFromPivot = t * flipper.length;
             const tangent = new Vec2(-Math.sin(flipper.angle), Math.cos(flipper.angle));
             const vFlipper = tangent.mul(omega * distFromPivot);
